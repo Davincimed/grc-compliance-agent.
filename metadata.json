@@ -1,0 +1,7 @@
+{
+  "name": "GRC Compliance Training Agent",
+  "description": "An interactive, voice-enabled GRC training agent that simulates realistic compliance scenarios and provides professional feedback using the Gemini Live API.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
