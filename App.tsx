@@ -7,7 +7,7 @@ import { SCENARIO_LIBRARY, GRCScenario } from './scenarios';
 import { encode, decode, decodeAudioData, createBlob } from './utils';
 import { TranscriptionEntry } from './types';
 
-const MODEL = 'gemini-2.5-flash-native-audio-preview-12-2025';
+const MODEL = 'gemini-2.5-flash-native-audio-preview-09-2025';
 
 interface Assessment {
   controlIdentification: number;
@@ -32,6 +32,8 @@ export default function App() {
   const [isModelSpeaking, setIsModelSpeaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [assessment, setAssessment] = useState<Assessment | null>(null);
+  const [scenariosPlayed, setScenariosPlayed] = useState(0);
+  const MAX_SCENARIOS = 3;
 
   const audioContextInRef = useRef<AudioContext | null>(null);
   const audioContextOutRef = useRef<AudioContext | null>(null);
@@ -89,8 +91,11 @@ export default function App() {
       audioContextOutRef.current.close();
       audioContextOutRef.current = null;
     }
-    sourcesRef.current.forEach(source => source.stop());
+    sourcesRef.current.forEach(source => {
+      try { source.stop(); } catch (e) {}
+    });
     sourcesRef.current.clear();
+    nextStartTimeRef.current = 0;
     setIsActive(false);
     setIsModelSpeaking(false);
     setSelectedRole(null);
@@ -114,10 +119,15 @@ export default function App() {
   const startSession = async () => {
     if (!selectedRole || !currentScenario) return;
     
+    setScenariosPlayed(prev => prev + 1);
+    
     try {
       setIsConnecting(true);
       setError(null);
       setAssessment(null);
+      nextStartTimeRef.current = 0;
+      currentInputTranscriptionRef.current = '';
+      currentOutputTranscriptionRef.current = '';
       
       const role = selectedRole;
       const scenario = currentScenario;
@@ -167,16 +177,15 @@ export default function App() {
 
             sessionPromise.then(session => {
               const scenarioContext = `
-                SCENARIO DETAILS:
-                Title: ${scenario.title}
-                Framework: ${scenario.framework}
+                SCENARIO: ${scenario.title} (${scenario.framework})
                 Difficulty: ${scenario.difficulty}
-                Hook: ${scenario.hook}
-                Expected Key Controls: ${scenario.keyControls.join(', ')}
+                Context: ${scenario.hook}
+                Key Controls: ${scenario.keyControls.join(', ')}
               `;
               session.sendRealtimeInput({ 
-                text: `I have selected the role of ${role}. Please start the scenario. ${isCoachingMode ? 'I would like to start in Coaching Mode.' : ''} 
-                Here is the scenario to use: ${scenarioContext}` 
+                text: `Role: ${role}. ${isCoachingMode ? 'Coaching Mode: ON.' : ''} 
+                Scenario Context: ${scenarioContext}
+                Please start the scenario briefing immediately.` 
               });
             });
           },
@@ -330,7 +339,7 @@ export default function App() {
         <div className="flex items-center gap-3">
           <div className="hidden md:flex flex-col items-end mr-2">
             <div className="text-[9px] font-black text-blue-400 uppercase tracking-widest">Demo Version</div>
-            <div className="text-[8px] text-slate-500 uppercase tracking-tighter">1 Scenario Remaining</div>
+            <div className="text-[8px] text-slate-500 uppercase tracking-tighter">{Math.max(0, MAX_SCENARIOS - scenariosPlayed)} Scenarios Remaining</div>
           </div>
           <button className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-black uppercase tracking-widest rounded-lg shadow-lg shadow-blue-900/20 transition-all">
             Upgrade to Pro
@@ -518,8 +527,10 @@ export default function App() {
                     )}
 
                     <div className="flex items-center justify-center gap-2 mt-6">
-                      <div className={`w-2 h-2 rounded-full ${isModelSpeaking ? 'bg-blue-500 animate-pulse' : 'bg-slate-700'}`}></div>
-                      <span className="text-xs font-bold text-slate-400 uppercase tracking-tighter">{isModelSpeaking ? 'Voice Link Established' : 'System Standby'}</span>
+                      <div className={`w-2 h-2 rounded-full ${isConnecting ? 'bg-amber-500 animate-pulse' : isModelSpeaking ? 'bg-blue-500 animate-pulse' : 'bg-slate-700'}`}></div>
+                      <span className="text-xs font-bold text-slate-400 uppercase tracking-tighter">
+                        {isConnecting ? 'Establishing Link...' : isModelSpeaking ? 'Voice Link Established' : 'System Standby'}
+                      </span>
                     </div>
                   </div>
                   <div className="absolute inset-0 opacity-5 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, #3b82f6 1px, transparent 0)', backgroundSize: '32px 32px' }}></div>
